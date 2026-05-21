@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Soroban Math Challenge</title>
+    <style>
+        :root {
+            --wood-primary: #8B4513;
+            --wood-light: #DEB887;
+            --bead-color: #800000;
+            --rod-color: #C0C0C0;
+            --highlight: #4CAF50;
+            --error: #f44336;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        /* --- Game HUD --- */
+        .hud {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            background: white;
+            padding: 15px 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            align-items: center;
+        }
+
+        .problem-box {
+            font-size: 32px;
+            font-weight: bold;
+            min-width: 200px;
+            text-align: center;
+            color: #2c3e50;
+        }
+
+        .streak-box {
+            font-size: 14px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .streak-count {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--wood-primary);
+            display: block;
+        }
+
+        /* --- Abacus Visuals --- */
+        .abacus-frame {
+            background-color: #3e2723;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            border: 4px solid #5d4037;
+            margin-bottom: 20px;
+        }
+
+        .abacus-container {
+            display: flex;
+            background-color: #fdf5e6;
+            border: 2px solid #3e2723;
+            position: relative;
+        }
+
+        .column {
+            width: 60px;
+            height: 300px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .rod {
+            position: absolute;
+            width: 4px;
+            height: 100%;
+            background-color: var(--rod-color);
+            z-index: 0;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .beam {
+            position: absolute;
+            top: 80px;
+            width: 100%;
+            height: 14px;
+            background-color: #3e2723;
+            z-index: 2;
+            left: 0;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .bead {
+            width: 52px;
+            height: 32px;
+            background: radial-gradient(circle at 30% 30%, #d32f2f, #8b0000);
+            border-radius: 50%;
+            z-index: 1;
+            cursor: pointer;
+            transition: top 0.15s cubic-bezier(0.4, 0.0, 0.2, 1);
+            position: absolute;
+            box-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .bead::after {
+            content: '';
+            position: absolute;
+            top: 10px;
+            left: 20px;
+            width: 8px;
+            height: 6px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 50%;
+        }
+
+        /* --- Controls --- */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        button {
+            padding: 12px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #5d4037;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        button:hover { background-color: #795548; }
+        
+        button.action-btn { background-color: #1e88e5; }
+        button.action-btn:hover { background-color: #1976d2; }
+
+        button.check-btn { background-color: var(--highlight); font-size: 18px;}
+        button.check-btn:hover { background-color: #388E3C; }
+
+        /* --- Feedback --- */
+        .status-msg {
+            height: 24px;
+            font-weight: bold;
+            margin-top: 10px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .correct { color: var(--highlight); opacity: 1; }
+        .wrong { color: var(--error); opacity: 1; }
+
+        .value-display {
+            display: flex;
+            gap: 47px; /* Tuned for alignment */
+            margin-top: 5px;
+            font-family: monospace;
+            font-size: 20px;
+            color: #888;
+            padding-left: 30px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hud">
+        <div style="text-align:right">
+            <span class="streak-box">Streak</span>
+            <span class="streak-count" id="streak">0</span>
+        </div>
+        <div class="problem-box" id="problem">Free Play</div>
+        <div style="text-align:left; width: 60px;">
+             <!-- Spacer for balance -->
+        </div>
+    </div>
+
+    <div class="abacus-frame">
+        <div class="beam" style="top: 115px; width: 100%; position: relative;"></div>
+        <div class="abacus-container" id="abacus-board"></div>
+    </div>
+
+    <!-- Helper values below columns -->
+    <div class="value-display" id="val-display"></div>
+
+    <div class="status-msg" id="status">Correct!</div>
+
+    <div class="controls">
+        <button onclick="newProblem('add')" class="action-btn">New Addition (+)</button>
+        <button onclick="newProblem('sub')" class="action-btn">New Subtraction (-)</button>
+        <button onclick="checkAnswer()" class="check-btn">Check Answer</button>
+        
+        <button onclick="resetBoard()">Clear Board</button>
+        <button onclick="toggleValues()">Toggle Helpers</button>
+        <button onclick="solveForMe()">Give Up (Solve)</button>
+    </div>
+
+    <script>
+        const COLUMNS = 7;
+        let state = Array(COLUMNS).fill().map(() => ({ top: false, bottom: 0 }));
+        let currentTarget = null;
+        let streak = 0;
+
+        function init() {
+            const board = document.getElementById('abacus-board');
+            const valDisplay = document.getElementById('val-display');
+            board.innerHTML = '';
+            valDisplay.innerHTML = '';
+
+            // Visual Beam Overlay
+            const beam = document.createElement('div');
+            beam.className = 'beam';
+            board.appendChild(beam);
+
+            for (let i = 0; i < COLUMNS; i++) {
+                const col = document.createElement('div');
+                col.className = 'column';
+                col.id = `col-${i}`;
+
+                // Rod
+                const rod = document.createElement('div');
+                rod.className = 'rod';
+                col.appendChild(rod);
+
+                // Heaven Bead (5)
+                const heaven = createBead(i, 'heaven', 0);
+                heaven.style.top = '10px';
+                col.appendChild(heaven);
+
+                // Earth Beads (1)
+                for (let j = 0; j < 4; j++) {
+                    const earth = createBead(i, 'earth', j);
+                    earth.style.top = `${130 + (j * 32)}px`;
+                    col.appendChild(earth);
+                }
+                board.appendChild(col);
+
+                // Helper Text
+                const txt = document.createElement('span');
+                txt.id = `txt-${i}`;
+                txt.innerText = '0';
+                txt.style.width = '13px'; // Alignment helper
+                valDisplay.appendChild(txt);
+            }
+        }
+
+        function createBead(col, type, index) {
+            const b = document.createElement('div');
+            b.className = 'bead';
+            b.onclick = () => moveBead(col, type, index);
+            b.dataset.type = type; 
+            return b;
+        }
+
+        function moveBead(colIdx, type, index) {
+            const colState = state[colIdx];
+            if (type === 'heaven') {
+                colState.top = !colState.top;
+            } else {
+                // Toggle logic: If clicking the Nth bead, enable N+1 beads.
+                // If N+1 are already active, disable the specific one clicked (set to N).
+                const targetCount = index + 1;
+                if (colState.bottom === targetCount) {
+                    colState.bottom = index;
+                } else {
+                    colState.bottom = targetCount;
+                }
+            }
+            render();
+        }
+
+        function render() {
+            state.forEach((col, i) => {
+                const colDiv = document.getElementById(`col-${i}`);
+                const heaven = colDiv.querySelector('[data-type="heaven"]');
+                const earths = colDiv.querySelectorAll('[data-type="earth"]');
+                
+                // Animate Heaven
+                heaven.style.top = col.top ? '50px' : '10px';
+
+                // Animate Earths
+                const activeBase = 95;
+                const inactiveBase = 150;
+                earths.forEach((bead, idx) => {
+                    if (idx < col.bottom) {
+                        bead.style.top = `${activeBase + (idx * 32)}px`;
+                    } else {
+                        bead.style.top = `${inactiveBase + (idx * 32)}px`;
+                    }
+                });
+
+                // Update helpers
+                document.getElementById(`txt-${i}`).innerText = (col.top ? 5 : 0) + col.bottom;
+            });
+        }
+
+        // --- Game Logic ---
+
+        function getBoardValue() {
+            // Convert column array [0, 1, 2...] to single integer
+            let strVal = "";
+            state.forEach(col => {
+                const digit = (col.top ? 5 : 0) + col.bottom;
+                strVal += digit;
+            });
+            return parseInt(strVal, 10);
+        }
+
+        function setBoardValue(number) {
+            // Convert number to bead positions
+            const str = number.toString().padStart(COLUMNS, '0');
+            const digits = str.split('').map(Number);
+            
+            state = digits.map(d => {
+                const top = d >= 5;
+                const bottom = d % 5;
+                return { top, bottom };
+            });
+            render();
+        }
+
+        function newProblem(type) {
+            resetBoard();
+            const max = 999; // Limit difficulty for practice
+            const n1 = Math.floor(Math.random() * max);
+            const n2 = Math.floor(Math.random() * max);
+            
+            if (type === 'add') {
+                currentTarget = n1 + n2;
+                document.getElementById('problem').innerText = `${n1} + ${n2} = ?`;
+            } else {
+                // Ensure positive result
+                const high = Math.max(n1, n2);
+                const low = Math.min(n1, n2);
+                currentTarget = high - low;
+                document.getElementById('problem').innerText = `${high} - ${low} = ?`;
+            }
+            
+            setStatus("");
+        }
+
+        function checkAnswer() {
+            if (currentTarget === null) {
+                setStatus("Select a problem first!", "wrong");
+                return;
+            }
+
+            const currentVal = getBoardValue();
+            if (currentVal === currentTarget) {
+                setStatus("Correct! Great job.", "correct");
+                streak++;
+                document.getElementById('streak').innerText = streak;
+                // Celebration effect could go here
+            } else {
+                setStatus(`Incorrect. You have ${currentVal}.`, "wrong");
+                streak = 0;
+                document.getElementById('streak').innerText = streak;
+            }
+        }
+
+        function solveForMe() {
+            if (currentTarget !== null) {
+                setBoardValue(currentTarget);
+                setStatus("Here is the answer.", "wrong");
+                streak = 0;
+                document.getElementById('streak').innerText = streak;
+            }
+        }
+
+        function resetBoard() {
+            state = state.map(() => ({ top: false, bottom: 0 }));
+            render();
+        }
+
+        function toggleValues() {
+            const d = document.getElementById('val-display');
+            d.style.visibility = d.style.visibility === 'hidden' ? 'visible' : 'hidden';
+        }
+
+        function setStatus(msg, type) {
+            const el = document.getElementById('status');
+            el.innerText = msg;
+            el.className = `status-msg ${type || ''}`;
+        }
+
+        init();
+    </script>
+</body>
+</html>
